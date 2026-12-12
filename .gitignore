@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+secrets/
+models/*.bin
+work/
+output/
+*.part
+.DS_Store
+models/face_recognition_sface_2021dec.onnx

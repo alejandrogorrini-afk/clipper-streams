@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clipper</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #ffffff; --text: #18181b; --muted: #6b6b73; --line: #e4e4e0;
+    --accent: #5b3df5; --accent-text: #ffffff; --ok: #157a3d; --warn: #a15c00; --bad: #b42318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111113; --card: #1b1b1f; --text: #f2f2f3; --muted: #a1a1aa; --line: #2c2c32;
+            --accent: #8b74ff; --accent-text: #0b0b0d; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 18px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .hint { color: var(--muted); font-weight: 400; font-size: 13px; }
+  input, select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line);
+                  background: var(--bg); color: var(--text); font: inherit; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-top: 14px; }
+  button { font: inherit; font-weight: 600; border-radius: 10px; padding: 11px 18px; cursor: pointer;
+           border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button:disabled { opacity: .55; cursor: default; }
+  .actions { display: flex; gap: 10px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
+  details summary { cursor: pointer; color: var(--muted); margin-top: 14px; }
+  .msg { margin-top: 10px; font-size: 14px; }
+  .bad { color: var(--bad); } .ok { color: var(--ok); } .warn { color: var(--warn); }
+  .checks { list-style: none; padding: 0; margin: 8px 0 0; font-size: 14px; }
+  .checks li { padding: 3px 0; }
+  .job-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .job-url { font-weight: 600; word-break: break-all; }
+  .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 10px; }
+  .bar > div { height: 100%; background: var(--accent); transition: width .4s; }
+  .clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 16px; }
+  .clip { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg); }
+  .clip video { width: 100%; aspect-ratio: 9/16; background: #000; display: block; }
+  .clip .body { padding: 10px 12px 12px; font-size: 14px; }
+  .clip .title { font-weight: 700; margin-bottom: 4px; }
+  .clip .tags { color: var(--muted); font-size: 13px; word-break: break-word; }
+  .clip .links { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .clip .links a, .clip .links button { font-size: 13px; padding: 6px 10px; border-radius: 8px; text-decoration: none;
+       border: 1px solid var(--line); color: var(--text); background: var(--card); font-weight: 600; }
+  .empty { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Clipper</h1>
+  <p class="sub">Pega el link de un VOD o video y recibe clips verticales con subtítulos, título y hashtags. Todo se procesa en tu computador.</p>
+
+  <section class="card" id="estado" hidden>
+    <strong id="estado-titulo"></strong>
+    <ul class="checks" id="checks"></ul>
+  </section>
+
+  <section class="card">
+    <form id="form">
+      <label for="url">Link del video <span class="hint">Twitch, Kick o YouTube (VOD, video o directo en curso), o la ruta de un video de tu computador</span></label>
+      <input id="url" name="url" type="text" required placeholder="https://www.twitch.tv/videos/…" autocomplete="off">
+      <div class="row">
+        <div>
+          <label for="clips">Cantidad de clips</label>
+          <select id="clips" name="clips">
+            <option value="auto" selected>Automático (según calidad)</option>
+            <option>1</option><option>3</option><option>5</option><option>10</option><option>15</option>
+          </select>
+        </div>
+        <div>
+          <label for="idioma">Idioma</label>
+          <select id="idioma" name="idioma">
+            <option value="auto" selected>Detectar</option><option value="es">Español</option><option value="en">Inglés</option>
+          </select>
+        </div>
+        <div>
+          <label for="dur">Duración de cada clip</label>
+          <select id="dur" name="dur">
+            <option value="15-30">15 a 30 s</option>
+            <option value="20-60" selected>20 a 60 s</option>
+            <option value="30-90">30 a 90 s</option>
+          </select>
+        </div>
+      </div>
+      <details>
+        <summary>Opciones avanzadas</summary>
+        <div class="row">
+          <div>
+            <label for="layout">Diseño</label>
+            <select id="layout" name="layout">
+              <option value="auto" selected>Automático</option>
+              <option value="cam-juego-chat">Cámara + juego + chat</option>
+              <option value="facecam-split">Cámara + juego</option>
+              <option value="juego-chat">Juego + chat</option>
+              <option value="center-crop">Recorte que sigue la cara</option>
+              <option value="titulo-video">Título + video</option>
+              <option value="blur-fit">Video con fondo difuminado</option>
+            </select>
+          </div>
+          <div>
+            <label for="chat">Chat</label>
+            <select id="chat" name="chat"><option value="auto" selected>Mostrar si hay</option><option value="no">No mostrar</option></select>
+          </div>
+          <div>
+            <label for="promo">Barra con el canal</label>
+            <select id="promo" name="promo"><option value="auto" selected>Sí</option><option value="no">No</option></select>
+          </div>
+          <div>
+            <label for="tema">Tema <span class="hint">para títulos y hashtags</span></label>
+            <input id="tema" name="tema" placeholder="Automático (ej. Minecraft, Valorant)">
+          </div>
+          <div>
+            <label for="facecam">Cámara <span class="hint">auto, ninguna, sup-der…</span></label>
+            <input id="facecam" name="facecam" placeholder="auto">
+          </div>
+        </div>
+      </details>
+      <div class="actions">
+        <button class="primary" id="go" type="submit">Generar clips</button>
+        <button type="button" id="carpeta">Abrir carpeta de clips</button>
+      </div>
+      <div class="msg" id="msg" role="status"></div>
+    </form>
+  </section>
+
+  <section id="trabajos"></section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ("Error " + r.status));
+  return data;
+}
+
+async function estado() {
+  try {
+    const e = await api("/api/estado");
+    const missing = e.checks.filter((c) => !c.ok);
+    if (!missing.length) { $("#estado").hidden = true; return; }
+    $("#estado").hidden = false;
+    $("#estado-titulo").textContent = e.listo
+      ? "Funciona, pero puede quedar mejor:"
+      : "Falta instalar algo antes de generar clips:";
+    $("#estado-titulo").className = e.listo ? "warn" : "bad";
+    $("#checks").innerHTML = missing.map((c) =>
+      `<li class="${c.required ? "bad" : "warn"}">${c.required ? "✗" : "!"} ${esc(c.label)}. <span class="hint">${esc(c.hint)}</span></li>`).join("");
+  } catch (_) {}
+}
+
+function clipCard(c) {
+  const caption = [c.title, ...(c.hashtags || [])].filter(Boolean).join(" ");
+  return `<div class="clip">
+    <video src="${esc(c.url)}" controls preload="metadata" playsinline></video>
+    <div class="body">
+      <div class="title">${esc(c.title || c.file)}</div>
+      ${c.hook ? `<div>${esc(c.hook)}</div>` : ""}
+      <div class="tags">${esc((c.hashtags || []).join(" "))}</div>
+      <div class="hint">${esc(c.start)} – ${esc(c.end)} · ${esc(c.duration_s)} s${c.score != null ? " · puntaje " + esc(c.score) : ""}</div>
+      <div class="links">
+        <a href="${esc(c.url)}" download>Descargar</a>
+        <button type="button" data-copy="${esc(caption)}">Copiar texto</button>
+        ${c.source_at ? `<a href="${esc(c.source_at)}" target="_blank" rel="noopener">Ver original</a>` : ""}
+      </div>
+    </div></div>`;
+}
+
+function jobCard(j) {
+  const color = j.estado === "Error" ? "bad" : j.estado === "Listo" ? "ok" : "";
+  let body = "";
+  if (j.estado === "Procesando") body = `<div class="hint">${esc(j.etapa)}${j.pct ? " · " + j.pct + "%" : ""}</div><div class="bar"><div style="width:${Math.max(4, j.pct)}%"></div></div>`;
+  else if (j.estado === "En cola") body = `<div class="hint">Empieza cuando termine el anterior.</div>`;
+  else if (j.estado === "Error") body = `<div class="bad">${esc(j.error)}</div>`;
+  else if (j.estado === "Listo") body = j.clips.length
+      ? `<div class="clips">${j.clips.map(clipCard).join("")}</div>
+         <div class="actions"><button type="button" data-abrir="${esc(j.id)}">Abrir carpeta</button></div>`
+      : `<div class="empty">No encontré momentos que valieran la pena en este video.</div>`;
+  return `<section class="card"><div class="job-head"><span class="job-url">${esc(j.url)}</span><span class="${color}">${esc(j.estado)}</span></div>${body}</section>`;
+}
+
+let last = "";
+async function refresh() {
+  try {
+    const list = await api("/api/trabajos");
+    const snapshot = JSON.stringify(list);
+    if (snapshot !== last) { last = snapshot; $("#trabajos").innerHTML = list.map(jobCard).join(""); }
+  } catch (_) {}
+}
+
+$("#form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const [dmin, dmax] = $("#dur").value.split("-");
+  const body = {url: $("#url").value, clips: $("#clips").value, idioma: $("#idioma").value,
+    dur_min: dmin, dur_max: dmax, layout: $("#layout").value, chat: $("#chat").value,
+    promo: $("#promo").value, tema: $("#tema").value || "auto", facecam: $("#facecam").value || "auto"};
+  $("#go").disabled = true; $("#msg").textContent = ""; $("#msg").className = "msg";
+  try {
+    await api("/api/trabajos", body);
+    $("#url").value = "";
+    $("#msg").textContent = "Listo, empecé. Un video largo puede tardar un buen rato; puedes dejar esta página abierta.";
+    $("#msg").className = "msg ok";
+    refresh();
+  } catch (e) { $("#msg").textContent = e.message; $("#msg").className = "msg bad"; }
+  finally { $("#go").disabled = false; }
+});
+
+document.addEventListener("click", async (ev) => {
+  const t = ev.target;
+  if (t.dataset.copy !== undefined) {
+    try { await navigator.clipboard.writeText(t.dataset.copy); t.textContent = "Copiado"; } catch (_) { t.textContent = "No se pudo copiar"; }
+    setTimeout(() => (t.textContent = "Copiar texto"), 1500);
+  }
+  if (t.dataset.abrir !== undefined || t.id === "carpeta") {
+    try { await api("/api/abrir-carpeta", {id: t.dataset.abrir || null}); } catch (e) { alert(e.message); }
+  }
+});
+
+estado(); refresh();
+setInterval(refresh, 2000);
+setInterval(estado, 30000);
+</script>
+</body>
+</html>

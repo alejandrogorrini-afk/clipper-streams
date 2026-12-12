@@ -1,0 +1,235 @@
+<title>Marcador de cámara y chat</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: herramienta de una columna; la captura manda, los resultados debajo listos para copiar */
+:root {
+  --bg: #f4f4f7; --surface: #ffffff; --fg: #18181b; --muted: #5f5f6b; --line: #dcdce3;
+  --cam: #13a35a; --chat: #8b45f5; --video: #e07a10; --accent: #8b45f5;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111114; --surface: #1b1b20; --fg: #ececf1; --muted: #a0a0ad; --line: #2e2e36;
+  --cam: #2fd07c; --chat: #a978ff; --video: #ff9a3c; --accent: #a978ff; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111114; --surface: #1b1b20; --fg: #ececf1; --muted: #a0a0ad; --line: #2e2e36;
+  --cam: #2fd07c; --chat: #a978ff; --video: #ff9a3c; --accent: #a978ff; color-scheme: dark }
+* { box-sizing: border-box }
+[hidden] { display: none !important }  /* sin esto, .stage img/canvas {display:block} anula "hidden" y se ven la captura y el ejemplo a la vez */
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 1040px; margin: 0 auto; padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 20px; }
+h1 { font-family: var(--display); font-size: 1.75rem; margin: 0; text-wrap: balance; letter-spacing: -0.01em }
+.lead { margin: 4px 0 0; color: var(--muted); max-width: 65ch }
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: s }
+.steps li { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; counter-increment: s; color: var(--muted) }
+.steps li::before { content: counter(s); font-family: var(--display); font-weight: 700; color: var(--fg); margin-right: 8px }
+.steps b { color: var(--fg) }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+button, .file { font: 600 14px var(--body); border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); padding: 9px 14px; cursor: pointer; display: inline-flex; gap: 8px; align-items: center }
+button:focus-visible, .file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px }
+.tool[aria-pressed="true"] { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor }
+.tool .sw { width: 12px; height: 12px; border-radius: 3px; background: currentColor }
+.tool.cam { color: var(--cam) } .tool.chat { color: var(--chat) } .tool.video { color: var(--video) }
+.tool span.lbl { color: var(--fg) }
+.file input { position: absolute; width: 1px; height: 1px; opacity: 0 }
+.spacer { flex: 1 }
+.hint { color: var(--muted); font-size: 13px }
+.stage { position: relative; background: #000; border-radius: 10px; overflow: hidden; touch-action: none; user-select: none; cursor: crosshair; outline: 2px dashed transparent }
+.stage.drag { outline-color: var(--accent) }
+.stage img, .stage canvas { display: block; width: 100%; height: auto; max-width: 100% }
+.box { position: absolute; border: 3px solid; pointer-events: none }
+.box .tag { position: absolute; left: -3px; top: -26px; font: 600 12px var(--body); color: #fff; padding: 3px 8px; border-radius: 6px 6px 6px 0; white-space: nowrap }
+.box.cam { border-color: var(--cam); background: color-mix(in srgb, var(--cam) 14%, transparent) } .box.cam .tag { background: var(--cam) }
+.box.chat { border-color: var(--chat); background: color-mix(in srgb, var(--chat) 14%, transparent) } .box.chat .tag { background: var(--chat) }
+.box.video { border-color: var(--video); border-style: dashed } .box.video .tag { background: var(--video) }
+.box.inside .tag { top: 3px; left: 3px; border-radius: 6px }
+.example { position: absolute; right: 10px; top: 10px; font: 600 12px var(--body); background: rgba(0,0,0,.65); color: #fff; padding: 4px 10px; border-radius: 999px; pointer-events: none }
+.results { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px }
+.res { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0 }
+.res h2 { margin: 0; font: 700 13px var(--display); text-transform: uppercase; letter-spacing: .06em; display: flex; gap: 8px; align-items: center }
+.res h2 .sw { width: 10px; height: 10px; border-radius: 3px }
+.res .row { display: flex; gap: 8px; align-items: center }
+.res code { font: 500 1.05rem var(--mono); flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 8px 10px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); user-select: all }
+.res p { margin: 0; color: var(--muted); font-size: 13px }
+.empty code { color: var(--muted) }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Marcador de cámara y chat</h1>
+    <p class="lead">Normalmente el clipper encuentra la cámara solo (columna <b>facecam</b> = <code>auto</code>). Si en algún VOD la detección falla, marca aquí la cámara sobre una captura y pega los números en la hoja.</p>
+  </header>
+
+  <ol class="steps">
+    <li>Pon el VOD a <b>pantalla completa</b> y haz una captura (Win+Shift+S o Cmd+Shift+4).</li>
+    <li><b>Pégala aquí</b> con Ctrl+V / Cmd+V, o arrástrala, o usa "Elegir imagen".</li>
+    <li>Elige <b>Cámara</b> y arrastra un recuadro sobre la webcam. Opcional: lo mismo con <b>Chat</b>.</li>
+    <li><b>Copia</b> los números a las columnas <code>facecam</code> y <code>chat</code> de la fila.</li>
+  </ol>
+
+  <div class="toolbar" role="toolbar" aria-label="Qué marcar">
+    <button class="tool cam" id="t-cam" aria-pressed="true" data-kind="cam"><span class="sw"></span><span class="lbl">Cámara</span></button>
+    <button class="tool chat" id="t-chat" aria-pressed="false" data-kind="chat"><span class="sw"></span><span class="lbl">Chat (opcional)</span></button>
+    <button class="tool video" id="t-video" aria-pressed="false" data-kind="video" title="Solo si tu captura incluye bordes del navegador"><span class="sw"></span><span class="lbl">Área del vídeo</span></button>
+    <span class="spacer"></span>
+    <label class="file" for="file">Elegir imagen<input type="file" id="file" accept="image/*"></label>
+    <button id="clear">Borrar recuadros</button>
+  </div>
+
+  <div class="stage" id="stage" aria-label="Captura del stream; arrastra para dibujar un recuadro">
+    <canvas id="sample" width="1600" height="900"></canvas>
+    <img id="img" alt="Captura del stream" hidden>
+    <span class="example" id="exampleTag">Ejemplo: pega tu captura</span>
+  </div>
+  <p class="hint">Si la captura tiene barras del navegador o del reproductor, marca primero el <b>Área del vídeo</b> y los números se calculan respecto a ella.</p>
+
+  <div class="results">
+    <section class="res" id="r-cam">
+      <h2><span class="sw" style="background:var(--cam)"></span>facecam</h2>
+      <div class="row"><code id="v-cam">—</code><button id="c-cam">Copiar</button></div>
+      <p>Pégalo en la columna <b>facecam</b>. Se usa en todos los clips de ese VOD.</p>
+    </section>
+    <section class="res" id="r-chat">
+      <h2><span class="sw" style="background:var(--chat)"></span>chat</h2>
+      <div class="row"><code id="v-chat">—</code><button id="c-chat">Copiar</button></div>
+      <p>Solo si prefieres el chat <b>que se ve en el stream</b> en vez del chat dibujado por el clipper (<code>auto</code>).</p>
+    </section>
+  </div>
+</div>
+
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const img = document.getElementById('img');
+  const sample = document.getElementById('sample');
+  const exampleTag = document.getElementById('exampleTag');
+  const LABELS = { cam: 'Cámara', chat: 'Chat', video: 'Área del vídeo' };
+  let kind = 'cam';
+  const boxes = {};            // kind -> {x,y,w,h} normalizado a la imagen (0..1)
+  const els = {};
+
+  // Captura de ejemplo dibujada (un stream ficticio) para que la herramienta no arranque vacía
+  function drawSample() {
+    const c = sample.getContext('2d'), W = sample.width, H = sample.height;
+    const g = c.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#7fb2d8'); g.addColorStop(.55, '#d9c9a0'); g.addColorStop(.56, '#5c5f63'); g.addColorStop(1, '#3b3d40');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#2f6b3a'; for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(520 + i * 130, 470, 60 + (i % 3) * 18, 0, 7); c.fill(); }
+    c.strokeStyle = '#f2f2f2'; c.lineWidth = 8; c.setLineDash([60, 50]); c.beginPath(); c.moveTo(1000, 900); c.lineTo(900, 520); c.stroke(); c.setLineDash([]);
+    c.fillStyle = '#1d1d22'; c.fillRect(1380, 40, 180, 180); c.fillStyle = '#9fd39b'; c.beginPath(); c.arc(1470, 130, 80, 0, 7); c.fill();
+    // webcam
+    c.fillStyle = '#3a2f48'; c.fillRect(0, 250, 320, 240);
+    c.fillStyle = '#e6b58f'; c.beginPath(); c.arc(160, 340, 52, 0, 7); c.fill();
+    c.fillStyle = '#20202a'; c.beginPath(); c.ellipse(160, 480, 110, 80, 0, Math.PI, 0); c.fill();
+    c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.strokeRect(2, 250, 318, 240);
+    // chat
+    c.font = '600 22px Inter, sans-serif';
+    const msgs = [['#ff6b6b','juanito','JAJAJA'],['#4dabf7','kevo','NO PUEDE SER'],['#69db7c','la_morra','KEKW KEKW'],['#ffd43b','pato','clip eso'],['#da77f2','santi','LUL']];
+    msgs.forEach((m, i) => { const y = 530 + i * 34; c.fillStyle = m[0]; c.fillText(m[1] + ':', 12, y); c.fillStyle = '#fff'; c.fillText(m[2], 24 + c.measureText(m[1] + ':').width, y); });
+  }
+  drawSample();
+  boxes.cam = { x: 0, y: 250 / 900, w: 320 / 1600, h: 240 / 900 };
+  boxes.chat = { x: 0, y: 500 / 900, w: 300 / 1600, h: 180 / 900 };
+
+  function surface() { return img.hidden ? sample : img; }
+
+  function setKind(k) {
+    kind = k;
+    document.querySelectorAll('.tool').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === k)));
+  }
+  document.querySelectorAll('.tool').forEach(b => b.addEventListener('click', () => setKind(b.dataset.kind)));
+
+  function render() {
+    for (const k of ['video', 'cam', 'chat']) {
+      const b = boxes[k];
+      if (!b) { if (els[k]) { els[k].remove(); delete els[k]; } continue; }
+      if (!els[k]) {
+        const d = document.createElement('div'); d.className = 'box ' + k;
+        const t = document.createElement('span'); t.className = 'tag'; t.textContent = LABELS[k]; d.appendChild(t);
+        stage.appendChild(d); els[k] = d;
+      }
+      Object.assign(els[k].style, { left: b.x * 100 + '%', top: b.y * 100 + '%', width: b.w * 100 + '%', height: b.h * 100 + '%' });
+      els[k].classList.toggle('inside', b.y < 0.04);
+    }
+    out('cam'); out('chat');
+  }
+
+  function fmt(v) { return (Math.round(v * 1000) / 10).toString(); }
+  function rel(b) {
+    const v = boxes.video;
+    if (!v) return b;
+    const x0 = Math.max(b.x, v.x), y0 = Math.max(b.y, v.y);
+    const x1 = Math.min(b.x + b.w, v.x + v.w), y1 = Math.min(b.y + b.h, v.y + v.h);
+    return { x: (x0 - v.x) / v.w, y: (y0 - v.y) / v.h, w: Math.max(x1 - x0, 0) / v.w, h: Math.max(y1 - y0, 0) / v.h };
+  }
+  function out(k) {
+    const code = document.getElementById('v-' + k);
+    const b = boxes[k];
+    if (!b) { code.textContent = k === 'chat' ? 'auto' : '—'; code.parentElement.parentElement.classList.add('empty'); return; }
+    const r = rel(b);
+    code.textContent = [r.x, r.y, r.w, r.h].map(fmt).join(',');
+    code.parentElement.parentElement.classList.remove('empty');
+  }
+
+  // Dibujo con el puntero
+  let start = null;
+  function pt(e) {
+    const r = surface().getBoundingClientRect();
+    return { x: Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1), y: Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1) };
+  }
+  stage.addEventListener('pointerdown', e => { start = pt(e); stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointermove', e => {
+    if (!start) return;
+    const p = pt(e);
+    boxes[kind] = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
+    render();
+  });
+  stage.addEventListener('pointerup', () => {
+    if (boxes[kind] && (boxes[kind].w < 0.01 || boxes[kind].h < 0.01)) delete boxes[kind];
+    start = null; render();
+  });
+
+  // Cargar imagen: pegar, arrastrar o elegir
+  function load(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const r = new FileReader();
+    r.onload = () => {
+      img.onload = () => {
+        img.hidden = false; sample.hidden = true; exampleTag.hidden = true;
+        for (const k of Object.keys(boxes)) delete boxes[k];
+        setKind('cam'); render();
+      };
+      img.src = r.result;
+    };
+    r.readAsDataURL(file);
+  }
+  document.addEventListener('paste', e => {
+    const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+    if (item) { e.preventDefault(); load(item.getAsFile()); }
+  });
+  document.getElementById('file').addEventListener('change', e => load(e.target.files[0]));
+  stage.addEventListener('dragover', e => { e.preventDefault(); stage.classList.add('drag'); });
+  stage.addEventListener('dragleave', () => stage.classList.remove('drag'));
+  stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('drag'); load(e.dataTransfer.files[0]); });
+  document.getElementById('clear').addEventListener('click', () => { for (const k of Object.keys(boxes)) delete boxes[k]; render(); });
+
+  // Copiar
+  for (const k of ['cam', 'chat']) {
+    const btn = document.getElementById('c-' + k);
+    btn.addEventListener('click', () => {
+      const code = document.getElementById('v-' + k);
+      const text = code.textContent;
+      const done = () => { btn.textContent = 'Copiado'; setTimeout(() => btn.textContent = 'Copiar', 1400); };
+      const fallback = () => { const s = getSelection(), r = document.createRange(); r.selectNodeContents(code); s.removeAllRanges(); s.addRange(r); btn.textContent = 'Ctrl+C'; setTimeout(() => btn.textContent = 'Copiar', 1800); };
+      try { navigator.clipboard.writeText(text).then(done, fallback); } catch { fallback(); }
+    });
+  }
+  render();
+})();
+</script>
